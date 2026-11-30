@@ -1,5 +1,36 @@
-print("\nHEADER MAPPING:", column_map)
+for row in data[start_index:]:
 
-print("\nRAW EQUIPMENT ROWS:")
-for debug_row in data[start_index:]:
-    print(debug_row)
+    if not row:
+        continue
+
+    equipment_id = str(row[0] or "").strip()
+
+    if not re.fullmatch(r"\d{3}", equipment_id):
+        continue
+
+    record = {}
+
+    # Select mapping based on table structure
+    if len(row) <= 9:
+        row_column_map = continuation_column_map
+    else:
+        row_column_map = column_map
+
+    # Extract mapped columns
+    for field, index in row_column_map.items():
+
+        if index < len(row):
+            value = str(row[index] or "").strip()
+        else:
+            value = ""
+
+        record[field] = value
+
+    print(
+        f"Equipment ID: {equipment_id} | "
+        f"Year: {record.get('equipment_year')} | "
+        f"Recommendation: {record.get('equipment_recommendation')}"
+    )
+
+    # Keep the remaining existing code for validating
+    # and appending the equipment record here
