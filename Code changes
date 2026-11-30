@@ -1,154 +1,16 @@
+# Find the first valid equipment row in the continuation table
+start_index = None
 
-def extract_equipment_table(pdf_path):
-    equipment_rows = []
-    active_column_map = None
-    seen_equipment_ids = set()
+for row_index, row in enumerate(data):
+    if not row:
+        continue
 
-    def normalize(value):
-        """Normalize header text and remove spaces/special characters."""
-        return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+    first_id = str(row[0] or "").strip()
 
-    def get_cell(row, index):
-        """Safely retrieve and clean a table cell."""
-        if index is None or index >= len(row):
-            return ""
+    if re.fullmatch(r"\d{3}", first_id):
+        start_index = row_index
+        break
 
-        value = str(row[index] or "").strip()
-        return re.sub(r"\s+", " ", value)
-
-    try:
-        doc = fitz.open(pdf_path)
-
-        try:
-            for page in doc:
-                tables = page.find_tables()
-
-                for table in tables.tables:
-                    data = table.extract()
-
-                    if not data:
-                        continue
-
-                    header_index = None
-                    current_column_map = None
-
-                    # -------------------------------------------------
-                    # 1. Check whether this table contains column headers
-                    # -------------------------------------------------
-                    for i, row in enumerate(data):
-                        headers = [normalize(cell) for cell in row]
-
-                        # Ignore unrelated tables containing Damage Type
-                        if any("damagetype" in h for h in headers):
-                            continue
-
-                        # Find the required equipment table headers
-                        has_required_headers = all(
-                            any(required in header for header in headers)
-                            for required in [
-                                "brand",
-                                "model",
-                                "serial",
-                                "age",
-                                "recommendation"
-                            ]
-                        )
-
-                        if has_required_headers:
-                            header_index = i
-
-                            current_column_map = {}
-
-                            for index, header in enumerate(headers):
-
-                                if header == "brand":
-                                    current_column_map["manufacturer"] = index
-
-                                elif header in ("model", "modelnumber"):
-                                    current_column_map["equipment_model"] = index
-
-                                elif header in ("serial", "serialnumber"):
-                                    current_column_map["equipment_serial"] = index
-
-                                elif header == "age":
-                                    current_column_map["equipment_year"] = index
-
-                                elif "causeofloss" in header:
-                                    current_column_map["equipment_cause_of_loss"] = index
-
-                                elif "recommendation" in header:
-                                    current_column_map["equipment_recommendation"] = index
-
-                            # Save the valid mapping for continuation pages
-                            active_column_map = current_column_map
-                            break
-
-                    # -------------------------------------------------
-                    # 2. Use the previous mapping if this is a
-                    #    continuation table without repeated headers
-                    # -------------------------------------------------
-                    if header_index is not None:
-                        column_map = current_column_map
-                        rows_to_process = data[header_index + 1:]
-
-                    elif active_column_map is not None:
-                        column_map = active_column_map
-                        rows_to_process = data
-
-                    else:
-                        # No valid equipment header has been found yet
-                        continue
-
-                    # -------------------------------------------------
-                    # 3. Process only valid equipment rows
-                    # -------------------------------------------------
-                    for row in rows_to_process:
-
-                        if not row:
-                            continue
-
-                        equipment_id = get_cell(row, 0)
-
-                        # Accept only IDs such as 001, 002, 015, 016
-                        if not re.fullmatch(r"\d{3}", equipment_id):
-                            continue
-
-                        # Avoid duplicate rows
-                        if equipment_id in seen_equipment_ids:
-                            continue
-
-                        record = {}
-
-                        # Extract values using the saved column mapping
-                        for field, index in column_map.items():
-                            record[field] = get_cell(row, index)
-
-                        # -------------------------------------------------
-                        # 4. Validate the extracted row
-                        # -------------------------------------------------
-                        other_fields = [
-                            record.get("manufacturer", ""),
-                            record.get("equipment_model", ""),
-                            record.get("equipment_serial", ""),
-                            record.get("equipment_year", ""),
-                            record.get("equipment_cause_of_loss", ""),
-                            record.get("equipment_recommendation", "")
-                        ]
-
-                        # Ignore rows that contain only an ID or noise
-                        if not any(other_fields):
-                            continue
-
-                        # Add equipment ID and retain the row
-                        record["equipment_id"] = equipment_id
-
-                        equipment_rows.append(record)
-                        seen_equipment_ids.add(equipment_id)
-
-        finally:
-            doc.close()
-
-    except Exception as e:
-        print(f"Error extracting equipment table from {pdf_path}: {e}")
-
-    return equipment_rows
+# If no equipment ID is found, skip this table
+if start_index is None:
+    continue
