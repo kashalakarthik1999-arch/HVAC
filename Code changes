@@ -1,3 +1,11 @@
+continuation_column_map = {
+    "manufacturer": 1,
+    "equipment_model": 2,
+    "equipment_year": 5,
+    "equipment_recommendation": 8
+}
+
+
 for row in data[start_index:]:
 
     if not row:
