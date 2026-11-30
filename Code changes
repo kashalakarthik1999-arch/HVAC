@@ -1,16 +1,11 @@
-# Find the first valid equipment row in the continuation table
-start_index = None
+except Exception as e:
+    import traceback
 
-for row_index, row in enumerate(data):
-    if not row:
-        continue
+    print(f"\nFAILED PDF: {pdf_path}")
+    print(f"ERROR: {e}")
+    traceback.print_exc()
 
-    first_id = str(row[0] or "").strip()
-
-    if re.fullmatch(r"\d{3}", first_id):
-        start_index = row_index
-        break
-
-# If no equipment ID is found, skip this table
-if start_index is None:
-    continue
+    pdf_results = [{
+        "source_pdf": os.path.basename(pdf_path),
+        "error": str(e)
+    }]
