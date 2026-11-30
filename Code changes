@@ -1,15 +1,212 @@
-# Identify the correct equipment table
-has_required_columns = all(
-    any(required in header for header in headers)
-    for required in ["brand", "model", "serial", "age"]
-)
 
-# Skip tables containing a Damage Type column
-has_damage_type = any(
-    "damagetype" in header.replace(" ", "")
-    for header in headers
-)
+def extract_equipment_table(pdf_path):
 
-if has_required_columns and not has_damage_type:
-    header_index = i
-    break
+    equipment_rows = []
+
+    doc = fitz.open(pdf_path)
+
+    # Store the previous equipment table's column mapping.
+    # This is used when a table continues onto the next page
+    # without repeating its headers.
+    last_column_map = None
+
+    try:
+
+        for page_number, page in enumerate(doc):
+
+            tables = page.find_tables()
+
+            for table in tables.tables:
+
+                data = table.extract()
+
+                if not data:
+                    continue
+
+                header_index = None
+                headers = []
+
+                # --------------------------------------------------
+                # 1. Identify the equipment table header
+                # --------------------------------------------------
+
+                for i, row in enumerate(data):
+
+                    current_headers = [
+                        re.sub(
+                            r"[^a-z0-9]",
+                            "",
+                            str(cell or "").lower()
+                        )
+                        for cell in row
+                    ]
+
+                    # Required columns
+                    has_required_columns = all(
+                        any(
+                            required in header
+                            for header in current_headers
+                        )
+                        for required in [
+                            "brand",
+                            "model",
+                            "serial",
+                            "age"
+                        ]
+                    )
+
+                    # Skip tables containing Damage Type
+                    has_damage_type = any(
+                        "damagetype" in header
+                        for header in current_headers
+                    )
+
+                    if has_required_columns and not has_damage_type:
+
+                        header_index = i
+                        headers = current_headers
+                        break
+
+                # --------------------------------------------------
+                # 2. Build column mapping
+                # --------------------------------------------------
+
+                if header_index is not None:
+
+                    column_map = {}
+
+                    for index, header in enumerate(headers):
+
+                        if header == "brand":
+                            column_map["manufacturer"] = index
+
+                        elif header == "model":
+                            column_map["equipment_model"] = index
+
+                        elif header == "serial":
+                            column_map["equipment_serial"] = index
+
+                        elif header == "age":
+                            column_map["equipment_year"] = index
+
+                        elif header == "causeofloss":
+                            column_map[
+                                "equipment_cause_of_loss"
+                            ] = index
+
+                        elif header == "recommendation":
+                            column_map[
+                                "equipment_recommendation"
+                            ] = index
+
+                        elif header == "systemtype":
+                            column_map[
+                                "equipment_system_type"
+                            ] = index
+
+                        elif header in ["tonbtu", "ton", "btu"]:
+                            column_map[
+                                "equipment_ton_btu"
+                            ] = index
+
+                    # Save mapping for continuation pages
+                    last_column_map = column_map.copy()
+
+                    start_index = header_index + 1
+
+                # --------------------------------------------------
+                # 3. Handle continuation tables
+                # --------------------------------------------------
+
+                else:
+
+                    # No previous equipment table structure:
+                    # this is not a recognized continuation table.
+                    if last_column_map is None:
+                        continue
+
+                    column_map = last_column_map.copy()
+
+                    # Continuation table must begin with an
+                    # equipment ID such as 015, 016, etc.
+                    first_row = data[0]
+
+                    if not first_row:
+                        continue
+
+                    first_id = str(first_row[0] or "").strip()
+
+                    if not re.fullmatch(r"\d{3}", first_id):
+                        continue
+
+                    start_index = 0
+
+                # --------------------------------------------------
+                # 4. Process equipment rows
+                # --------------------------------------------------
+
+                for row in data[start_index:]:
+
+                    if not row:
+                        continue
+
+                    # Equipment ID must be exactly 3 digits
+                    equipment_id = str(row[0] or "").strip()
+
+                    if not re.fullmatch(r"\d{3}", equipment_id):
+                        continue
+
+                    record = {}
+
+                    # Extract available mapped columns
+                    for field, index in column_map.items():
+
+                        if index < len(row):
+
+                            value = str(
+                                row[index] or ""
+                            ).strip()
+
+                            record[field] = value
+
+                        else:
+                            record[field] = ""
+
+                    # --------------------------------------------------
+                    # 5. Keep valid equipment rows
+                    # --------------------------------------------------
+
+                    # Do not require manufacturer.
+                    # Keep the row if at least one other useful
+                    # equipment field contains information.
+
+                    useful_fields = [
+                        "equipment_model",
+                        "equipment_serial",
+                        "equipment_year",
+                        "equipment_cause_of_loss",
+                        "equipment_recommendation",
+                        "equipment_system_type",
+                        "equipment_ton_btu"
+                    ]
+
+                    has_equipment_information = any(
+                        record.get(field)
+                        and record.get(field).strip().lower()
+                        not in ["unavailable", "n/a", "none", "null", "-"]
+                        for field in useful_fields
+                    )
+
+                    if not has_equipment_information:
+                        continue
+
+                    # Add equipment ID and source page
+                    record["equipment_id"] = equipment_id
+                    record["equipment_page"] = page_number + 1
+
+                    equipment_rows.append(record)
+
+    finally:
+        doc.close()
+
+    return equipment_rows
