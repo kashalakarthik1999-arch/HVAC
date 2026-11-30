@@ -1,23 +1,5 @@
-else:
-    # This table may be a continuation of the previous page.
-    # Reuse the previous page's column mapping.
+print("\nHEADER MAPPING:", column_map)
 
-    if last_column_map is None:
-        continue
-
-    column_map = last_column_map.copy()
-
-    start_index = None
-
-    for row_index, row in enumerate(data):
-        if not row:
-            continue
-
-        first_id = str(row[0] or "").strip()
-
-        if re.fullmatch(r"\d{3}", first_id):
-            start_index = row_index
-            break
-
-    if start_index is None:
-        continue
+print("\nRAW EQUIPMENT ROWS:")
+for debug_row in data[start_index:]:
+    print(debug_row)
