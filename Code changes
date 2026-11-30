@@ -1,7 +1,15 @@
-{
-    "name": "report_date",
-    "patterns": [
-        "\\bReport\\s+(\\d{1,2}/\\d{1,2}/\\d{4})\\s+Date\\s+of\\s+Loss\\b",
-        "\\bReport\\s*Date\\s*:?\\s*(\\d{1,2}[-/]\\d{1,2}[-/]\\d{4})"
-    ]
-}
+# Identify the correct equipment table
+has_required_columns = all(
+    any(required in header for header in headers)
+    for required in ["brand", "model", "serial", "age"]
+)
+
+# Skip tables containing a Damage Type column
+has_damage_type = any(
+    "damagetype" in header.replace(" ", "")
+    for header in headers
+)
+
+if has_required_columns and not has_damage_type:
+    header_index = i
+    break
