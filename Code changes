@@ -1,11 +1,2 @@
-except Exception as e:
-    import traceback
-
-    print(f"\nFAILED PDF: {pdf_path}")
-    print(f"ERROR: {e}")
-    traceback.print_exc()
-
-    pdf_results = [{
-        "source_pdf": os.path.basename(pdf_path),
-        "error": str(e)
-    }]
+print(f"\nPage: {page_number + 1}")
+print("Table rows:", data[:3])
