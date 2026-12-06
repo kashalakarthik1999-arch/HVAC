@@ -1,165 +1,28 @@
 
-import re
+equipment_rows = extract_equipment_table(pdf_path)
 
+if equipment_rows:
+    final_results = []
 
-def extract_system_totals(section_text):
-    """
-    Extract System ID and System Total w/Tax from a cost section.
+    for equipment in equipment_rows:
 
-    Supports multiple systems and tables across multiple pages.
-    Returns: {"001": 12324.02, "002": 13138.48}
-    """
+        record = result.copy()
+        record.update(equipment)
 
-    costs = {}
+        # Get the equipment ID
+        system_id = str(
+            record.get("equipment_id", "")
+        ).strip()
 
-    # Find every System # header
-    system_matches = list(
-        re.finditer(
-            r"\bSystem\s*#\s*:\s*(\d{3})\b",
-            section_text,
-            re.IGNORECASE
-        )
-    )
-
-    for i, match in enumerate(system_matches):
-
-        system_id = match.group(1)
-
-        # Text belonging only to this system
-        start = match.end()
-
-        if i + 1 < len(system_matches):
-            end = system_matches[i + 1].start()
-        else:
-            end = len(section_text)
-
-        system_text = section_text[start:end]
-
-        # Find System Total w/Tax
-        total_match = re.search(
-            r"System\s+Total\s+w\s*/?\s*Tax\s*:",
-            system_text,
-            re.IGNORECASE
+        # Map costs using the equipment ID
+        record["repair_cost"] = repair_costs.get(
+            system_id, ""
         )
 
-        if not total_match:
-            continue
-
-        # Read the text following the total label
-        total_text = system_text[total_match.end():]
-
-        # Find monetary values
-        amounts = re.findall(
-            r"\$?\s*([\d,]+\.\d{2})",
-            total_text
+        record["replacement_cost"] = replacement_costs.get(
+            system_id, ""
         )
 
-        if amounts:
-            # The last amount is Line Item Total Including Tax
-            final_amount = amounts[-1]
+        final_results.append(record)
 
-            costs[system_id] = float(
-                final_amount.replace(",", "")
-            )
-
-    return costs
-
-
-def extract_system_costs(full_text):
-    """
-    Extract:
-    1. Repair costs only from Recommended Cost Breakdown
-       -> Repair Costs subsection
-    2. Replacement costs only from LKQ Replacement Cost Reference
-    """
-
-    repair_costs = {}
-    replacement_costs = {}
-
-    # Normalize line endings, but retain page/text boundaries
-    text = full_text.replace("\r\n", "\n").replace("\r", "\n")
-
-    # -------------------------------------------------
-    # 1. RECOMMENDED COST BREAKDOWN - REPAIR COSTS ONLY
-    # -------------------------------------------------
-
-    recommended_match = re.search(
-        r"Recommended\s+Cost\s+Breakdown",
-        text,
-        re.IGNORECASE
-    )
-
-    if recommended_match:
-
-        recommended_text = text[recommended_match.end():]
-
-        repair_match = re.search(
-            r"\bRepair\s+Costs\b",
-            recommended_text,
-            re.IGNORECASE
-        )
-
-        replacement_heading = re.search(
-            r"\bReplacement\s+Costs\b",
-            recommended_text,
-            re.IGNORECASE
-        )
-
-        if repair_match:
-
-            repair_start = repair_match.end()
-
-            # Stop before Replacement Costs
-            if replacement_heading and replacement_heading.start() > repair_start:
-                repair_end = replacement_heading.start()
-            else:
-                repair_end = len(recommended_text)
-
-            repair_section = recommended_text[
-                repair_start:repair_end
-            ]
-
-            repair_costs = extract_system_totals(repair_section)
-
-    # -------------------------------------------------
-    # 2. LKQ REPLACEMENT COST REFERENCE
-    # -------------------------------------------------
-
-    lkq_match = re.search(
-        r"LKQ\s+Replacement\s+Cost\s+Reference",
-        text,
-        re.IGNORECASE
-    )
-
-    if lkq_match:
-
-        lkq_text = text[lkq_match.end():]
-
-        # Stop at the next known major section, if present.
-        # Add other section headings here if your PDFs use them.
-        end_headings = [
-            r"\bDeterminations\b",
-            r"\bInsured\s+Quote\b",
-            r"\bContractor\s+Quote\b",
-            r"\bExisting\s+HVAC\s+Equipment\b",
-            r"\bRecommended\s+Cost\s+Breakdown\b"
-        ]
-
-        end_positions = []
-
-        for heading in end_headings:
-            heading_match = re.search(
-                heading,
-                lkq_text,
-                re.IGNORECASE
-            )
-
-            if heading_match:
-                end_positions.append(heading_match.start())
-
-        if end_positions:
-            lkq_text = lkq_text[:min(end_positions)]
-
-        replacement_costs = extract_system_totals(lkq_text)
-
-    return repair_costs, replacement_costs
+    return final_results, qa
