@@ -1,28 +1,3 @@
+"iCheck\\s+Market\\s+Pricing[\\s\\S]*?System\\s+Total\\s*:?\\s*\\$?([\\d,]+\\.\\d{2})"
 
-equipment_rows = extract_equipment_table(pdf_path)
-
-if equipment_rows:
-    final_results = []
-
-    for equipment in equipment_rows:
-
-        record = result.copy()
-        record.update(equipment)
-
-        # Get the equipment ID
-        system_id = str(
-            record.get("equipment_id", "")
-        ).strip()
-
-        # Map costs using the equipment ID
-        record["repair_cost"] = repair_costs.get(
-            system_id, ""
-        )
-
-        record["replacement_cost"] = replacement_costs.get(
-            system_id, ""
-        )
-
-        final_results.append(record)
-
-    return final_results, qa
+"iCheck\\s+Market\\s+Pricing[\\s\\S]*?System\\s+Total\\s*:?\\s*\\$?[\\d,]+\\.\\d{2}\\s+[\\d.]+\\s+\\$?([\\d,]+\\.\\d{2})"
