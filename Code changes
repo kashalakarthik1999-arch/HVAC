@@ -1,31 +1,250 @@
 
-equipment_rows = extract_equipment_table(pdf_path)
+def save_excel(results, qa_results):
 
-if equipment_rows:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Extract repair and replacement costs
-    cost_results = extract_repair_replacement_costs(
-        full_text,
-        equipment_rows
+    # Create DataFrames
+    data_df = pd.DataFrame(results)
+    qa_df = pd.DataFrame(qa_results)
+
+    # --------------------------------------------------
+    # 1. DYNAMICALLY CREATE replacement_required
+    # --------------------------------------------------
+
+    if "equipment_recommendation" in data_df.columns:
+
+        recommendation = (
+            data_df["equipment_recommendation"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.lower()
+        )
+
+        data_df["replacement_required"] = None
+
+        data_df.loc[
+            recommendation == "repair",
+            "replacement_required"
+        ] = "No"
+
+        data_df.loc[
+            recommendation == "replace",
+            "replacement_required"
+        ] = "Yes"
+
+    else:
+        data_df["replacement_required"] = None
+
+    # --------------------------------------------------
+    # 2. CALCULATE UNIT AGE
+    # --------------------------------------------------
+
+    if "date_of_loss" in data_df.columns and "equipment_year" in data_df.columns:
+
+        loss_year = pd.to_datetime(
+            data_df["date_of_loss"],
+            errors="coerce"
+        ).dt.year
+
+        equipment_year = pd.to_numeric(
+            data_df["equipment_year"],
+            errors="coerce"
+        )
+
+        data_df["unit_age"] = loss_year - equipment_year
+
+        # Avoid negative or invalid ages
+        data_df.loc[
+            data_df["unit_age"] < 0,
+            "unit_age"
+        ] = None
+
+    else:
+        if "unit_age" not in data_df.columns:
+            data_df["unit_age"] = None
+
+    # --------------------------------------------------
+    # 3. ARRANGE EXCEL COLUMNS
+    # --------------------------------------------------
+
+    column_order = [
+        "source_pdf",
+        "pages_processed",
+        "Report_type",
+        "report_date",
+        "date_of_loss",
+        "claim_number",
+        "hvaci_file_number",
+        "equipment_id",
+        "manufacturer",
+        "equipment_model",
+        "equipment_year",
+        "unit_age",
+        "equipment_cause_of_loss",
+        "equipment_recommendation",
+        "replacement_required",
+        "insured_stated_cause_of_loss",
+        "full_replacement_required",
+        "lkq_certification",
+        "repair_cost",
+        "Total_repair_cost",
+        "replacement_cost",
+        "Total_replacement_cost",
+        "insured_quote_total",
+        "insured_market_pricing_total",
+        "insured_market_parts_cost",
+        "insured_market_labour_cost",
+        "equipment_number",
+        "insured_quoted_manufacturer"
+    ]
+
+    # Include columns that exist in the DataFrame
+    existing_columns = [
+        col for col in column_order
+        if col in data_df.columns
+    ]
+
+    # Retain any additional dynamically generated columns
+    remaining_columns = [
+        col for col in data_df.columns
+        if col not in existing_columns
+    ]
+
+    data_df = data_df[
+        existing_columns + remaining_columns
+    ]
+
+    # --------------------------------------------------
+    # 4. CONVERT NUMERIC COLUMNS
+    # --------------------------------------------------
+
+    numeric_columns = [
+        "equipment_year",
+        "equipment_age",
+        "unit_age",
+        "repair_cost",
+        "replacement_cost",
+        "Total_repair_cost",
+        "Total_replacement_cost",
+        "insured_quote_total",
+        "insured_market_pricing_total",
+        "insured_market_parts_cost",
+        "insured_market_labour_cost"
+    ]
+
+    for col in numeric_columns:
+
+        if col in data_df.columns:
+
+            data_df[col] = pd.to_numeric(
+                data_df[col]
+                .astype(str)
+                .str.replace(r"[$,]", "", regex=True)
+                .str.strip(),
+                errors="coerce"
+            )
+
+    # --------------------------------------------------
+    # 5. WRITE EXCEL WORKBOOK
+    # --------------------------------------------------
+
+    with pd.ExcelWriter(
+        EXCEL_FILE,
+        engine="openpyxl"
+    ) as writer:
+
+        data_df.to_excel(
+            writer,
+            sheet_name="Extracted_Data",
+            index=False
+        )
+
+        qa_df.to_excel(
+            writer,
+            sheet_name="QA_Log",
+            index=False
+        )
+
+        # --------------------------------------------------
+        # 6. FORMAT EXCEL SHEETS
+        # --------------------------------------------------
+
+        for worksheet in writer.book.worksheets:
+
+            worksheet.freeze_panes = "A2"
+            worksheet.auto_filter.ref = worksheet.dimensions
+
+            if worksheet.title == "Extracted_Data":
+
+                # Currency columns
+                currency_columns = [
+                    "repair_cost",
+                    "replacement_cost",
+                    "Total_repair_cost",
+                    "Total_replacement_cost",
+                    "insured_quote_total",
+                    "insured_market_pricing_total",
+                    "insured_market_parts_cost",
+                    "insured_market_labour_cost"
+                ]
+
+                # Map column names to Excel column numbers
+                headers = {
+                    cell.value: cell.column
+                    for cell in worksheet[1]
+                }
+
+                # Apply currency formatting
+                for col_name in currency_columns:
+
+                    if col_name in headers:
+
+                        col_num = headers[col_name]
+
+                        for row in range(
+                            2,
+                            worksheet.max_row + 1
+                        ):
+
+                            worksheet.cell(
+                                row=row,
+                                column=col_num
+                            ).number_format = '$#,##0.00'
+
+            # --------------------------------------------------
+            # 7. ADJUST COLUMN WIDTHS
+            # --------------------------------------------------
+
+            for cells in worksheet.columns:
+
+                header = str(cells[0].value or "")
+                column_letter = cells[0].column_letter
+
+                if header in [
+                    "warnings",
+                    "missing_fields",
+                    "extracted_text_file"
+                ]:
+
+                    width = 45
+
+                else:
+
+                    max_length = max(
+                        len(str(cell.value or ""))
+                        for cell in cells
+                    )
+
+                    width = min(
+                        max(max_length + 2, 14),
+                        35
+                    )
+
+                worksheet.column_dimensions[
+                    column_letter
+                ].width = width
+
+    print(
+        f"\nExcel workbook created:\n{EXCEL_FILE}"
     )
-
-    # Map costs to the corresponding equipment ID
-    for equipment in equipment_rows:
-
-        equipment_id = str(
-            equipment.get("equipment_id", "")
-        ).strip()
-
-        costs = cost_results.get(equipment_id, {})
-
-        equipment.update(costs)
-
-    # Create final records
-    final_results = []
-
-    for equipment in equipment_rows:
-        record = result.copy()
-        record.update(equipment)
-        final_results.append(record)
-
-    return final_results, qa
