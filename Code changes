@@ -1,218 +1,31 @@
 
-import re
+equipment_rows = extract_equipment_table(pdf_path)
 
+if equipment_rows:
 
-def extract_repair_replacement_costs(full_text, equipment_rows):
-    """
-    Extract costs separately and map them to equipment IDs.
+    # Extract repair and replacement costs
+    cost_results = extract_repair_replacement_costs(
+        full_text,
+        equipment_rows
+    )
 
-    Repair cost:
-        Recommended Cost Breakdown -> Repair Costs
-
-    Replacement cost:
-        LKQ Replacement Cost Reference
-
-    Only populate repair_cost when equipment_recommendation is Repair.
-    Replacement cost is extracted from the LKQ section.
-    """
-
-    results = {}
-
-    # Initialize each equipment ID with blank costs.
-    recommendations = {}
-
+    # Map costs to the corresponding equipment ID
     for equipment in equipment_rows:
+
         equipment_id = str(
             equipment.get("equipment_id", "")
         ).strip()
 
-        if not equipment_id:
-            continue
+        costs = cost_results.get(equipment_id, {})
 
-        recommendation = str(
-            equipment.get("equipment_recommendation", "")
-        ).strip().lower()
+        equipment.update(costs)
 
-        recommendations[equipment_id] = recommendation
+    # Create final records
+    final_results = []
 
-        results[equipment_id] = {
-            "repair_cost": None,
-            "replacement_cost": None
-        }
+    for equipment in equipment_rows:
+        record = result.copy()
+        record.update(equipment)
+        final_results.append(record)
 
-    # Normalize text while preserving section boundaries.
-    text = full_text.replace("\r", "\n")
-
-    # --------------------------------------------------
-    # Helper 1: Extract system sections using equipment ID
-    # --------------------------------------------------
-    def extract_system_sections(section_text):
-
-        system_pattern = re.compile(
-            r"\bSystem\s*#?\s*:?\s*(\d{3})\b",
-            re.IGNORECASE
-        )
-
-        matches = list(system_pattern.finditer(section_text))
-        sections = {}
-
-        for index, match in enumerate(matches):
-
-            equipment_id = match.group(1)
-
-            start = match.start()
-
-            if index + 1 < len(matches):
-                end = matches[index + 1].start()
-            else:
-                end = len(section_text)
-
-            sections[equipment_id] = section_text[start:end]
-
-        return sections
-
-    # --------------------------------------------------
-    # Helper 2: Extract System Total W/Tax amount
-    # --------------------------------------------------
-    def extract_system_total(system_text):
-
-        total_match = re.search(
-            r"System\s+Total\s*(?:W\s*/\s*Tax|With\s*Tax)"
-            r"\s*:?\s*(.*?)(?=\n|$)",
-            system_text,
-            re.IGNORECASE
-        )
-
-        if not total_match:
-            # Fallback for PDF text where total and amount
-            # are separated by line breaks.
-            total_match = re.search(
-                r"System\s+Total\s*(?:W\s*/\s*Tax|With\s*Tax)"
-                r"\s*:?\s*((?:.|\n){0,150})",
-                system_text,
-                re.IGNORECASE
-            )
-
-        if not total_match:
-            return None
-
-        amounts = re.findall(
-            r"\$?\s*([\d,]+\.\d{2})",
-            total_match.group(1)
-        )
-
-        if not amounts:
-            return None
-
-        # The final amount is the line-item total including tax.
-        return float(amounts[-1].replace(",", ""))
-
-    # --------------------------------------------------
-    # 1. REPAIR COSTS
-    #    Only read the Repair Costs subsection.
-    # --------------------------------------------------
-    recommended_match = re.search(
-        r"Recommended\s+Cost\s+Breakdown",
-        text,
-        re.IGNORECASE
-    )
-
-    if recommended_match:
-
-        recommended_text = text[recommended_match.end():]
-
-        repair_match = re.search(
-            r"\bRepair\s+Costs\b",
-            recommended_text,
-            re.IGNORECASE
-        )
-
-        replacement_match = re.search(
-            r"\bReplacement\s+Costs\b",
-            recommended_text,
-            re.IGNORECASE
-        )
-
-        if repair_match:
-
-            # Stop at Replacement Costs, if present.
-            if (
-                replacement_match
-                and replacement_match.start() > repair_match.end()
-            ):
-                repair_section = recommended_text[
-                    repair_match.end():replacement_match.start()
-                ]
-            else:
-                # If no Replacement Costs heading exists,
-                # stop at the next major section.
-                repair_section = recommended_text[repair_match.end():]
-
-                next_section = re.search(
-                    r"\n\s*(?:LKQ\s+Replacement\s+Cost\s+Reference|"
-                    r"Depreciation\s+Schedule|Insured\s+Quote|"
-                    r"iCheck\s+Market\s+Pricing)\b",
-                    repair_section,
-                    re.IGNORECASE
-                )
-
-                if next_section:
-                    repair_section = repair_section[:next_section.start()]
-
-            repair_systems = extract_system_sections(repair_section)
-
-            for equipment_id, system_text in repair_systems.items():
-
-                recommendation = recommendations.get(
-                    equipment_id, ""
-                )
-
-                # Do not assign a repair cost to Replace equipment.
-                if "repair" not in recommendation:
-                    continue
-
-                repair_cost = extract_system_total(system_text)
-
-                if repair_cost is not None:
-                    if equipment_id in results:
-                        results[equipment_id]["repair_cost"] = repair_cost
-
-    # --------------------------------------------------
-    # 2. REPLACEMENT COSTS
-    #    Read only LKQ Replacement Cost Reference.
-    # --------------------------------------------------
-    lkq_match = re.search(
-        r"LKQ\s+Replacement\s+Cost\s+Reference",
-        text,
-        re.IGNORECASE
-    )
-
-    if lkq_match:
-
-        lkq_text = text[lkq_match.end():]
-
-        # Stop at the next major section.
-        next_section = re.search(
-            r"\n\s*(?:Recommended\s+Cost\s+Breakdown|"
-            r"Depreciation\s+Schedule|Insured\s+Quote|"
-            r"iCheck\s+Market\s+Pricing)\b",
-            lkq_text,
-            re.IGNORECASE
-        )
-
-        if next_section:
-            lkq_text = lkq_text[:next_section.start()]
-
-        lkq_systems = extract_system_sections(lkq_text)
-
-        for equipment_id, system_text in lkq_systems.items():
-
-            replacement_cost = extract_system_total(system_text)
-
-            if replacement_cost is not None:
-                if equipment_id in results:
-                    results[equipment_id]["replacement_cost"] = (
-                        replacement_cost
-                    )
-
-    return results
+    return final_results, qa
