@@ -3,44 +3,111 @@ def save_excel(results, qa_results):
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Create DataFrames
+    # --------------------------------------------------
+    # 1. CREATE DATAFRAMES
+    # --------------------------------------------------
+
     data_df = pd.DataFrame(results)
     qa_df = pd.DataFrame(qa_results)
 
     # --------------------------------------------------
-    # 1. DYNAMICALLY CREATE replacement_required
+    # 2. COMBINE EQUIPMENT ID AND EQUIPMENT NUMBER
     # --------------------------------------------------
 
-    if "equipment_recommendation" in data_df.columns:
+    def get_equipment_reference(row):
+
+        equipment_id = row.get("equipment_id")
+        equipment_number = row.get("equipment_number")
+
+        if pd.notna(equipment_id) and str(equipment_id).strip():
+            return str(equipment_id).strip()
+
+        if pd.notna(equipment_number) and str(equipment_number).strip():
+            return str(equipment_number).strip()
+
+        return None
+
+    data_df["equipment_reference_number"] = data_df.apply(
+        get_equipment_reference,
+        axis=1
+    )
+
+    # Remove original columns
+    data_df.drop(
+        columns=["equipment_id", "equipment_number"],
+        errors="ignore",
+        inplace=True
+    )
+
+    # --------------------------------------------------
+    # 3. COMBINE EQUIPMENT RECOMMENDATION AND LKQ CERTIFICATION
+    # --------------------------------------------------
+
+    def combine_equipment_assessment(row):
+
+        recommendation = row.get("equipment_recommendation")
+        lkq = row.get("lkq_certification")
 
         recommendation = (
-            data_df["equipment_recommendation"]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .str.lower()
+            str(recommendation).strip()
+            if pd.notna(recommendation) else ""
         )
 
-        data_df["replacement_required"] = None
+        lkq = (
+            str(lkq).strip()
+            if pd.notna(lkq) else ""
+        )
 
-        data_df.loc[
-            recommendation == "repair",
-            "replacement_required"
-        ] = "No"
+        if recommendation and lkq:
+            return f"{recommendation} - {lkq}"
 
-        data_df.loc[
-            recommendation == "replace",
-            "replacement_required"
-        ] = "Yes"
+        if recommendation:
+            return recommendation
 
-    else:
-        data_df["replacement_required"] = None
+        if lkq:
+            return lkq
+
+        return None
+
+    data_df["Equipment_Assessment"] = data_df.apply(
+        combine_equipment_assessment,
+        axis=1
+    )
+
+    # Remove original columns
+    data_df.drop(
+        columns=[
+            "equipment_recommendation",
+            "lkq_certification"
+        ],
+        errors="ignore",
+        inplace=True
+    )
 
     # --------------------------------------------------
-    # 2. CALCULATE UNIT AGE
+    # 4. CREATE replacement_required FROM Equipment_Assessment
     # --------------------------------------------------
 
-    if "date_of_loss" in data_df.columns and "equipment_year" in data_df.columns:
+    assessment = (
+        data_df["Equipment_Assessment"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .str.lower()
+    )
+
+    data_df["replacement_required"] = assessment.apply(
+        lambda value: "Yes" if "replace" in value else "No"
+    )
+
+    # --------------------------------------------------
+    # 5. CALCULATE UNIT AGE
+    # --------------------------------------------------
+
+    if (
+        "date_of_loss" in data_df.columns
+        and "equipment_year" in data_df.columns
+    ):
 
         loss_year = pd.to_datetime(
             data_df["date_of_loss"],
@@ -54,69 +121,19 @@ def save_excel(results, qa_results):
 
         data_df["unit_age"] = loss_year - equipment_year
 
-        # Avoid negative or invalid ages
+        # Remove negative ages
         data_df.loc[
             data_df["unit_age"] < 0,
             "unit_age"
         ] = None
 
     else:
+
         if "unit_age" not in data_df.columns:
             data_df["unit_age"] = None
 
     # --------------------------------------------------
-    # 3. ARRANGE EXCEL COLUMNS
-    # --------------------------------------------------
-
-    column_order = [
-        "source_pdf",
-        "pages_processed",
-        "Report_type",
-        "report_date",
-        "date_of_loss",
-        "claim_number",
-        "hvaci_file_number",
-        "equipment_id",
-        "manufacturer",
-        "equipment_model",
-        "equipment_year",
-        "unit_age",
-        "equipment_cause_of_loss",
-        "equipment_recommendation",
-        "replacement_required",
-        "insured_stated_cause_of_loss",
-        "full_replacement_required",
-        "lkq_certification",
-        "repair_cost",
-        "Total_repair_cost",
-        "replacement_cost",
-        "Total_replacement_cost",
-        "insured_quote_total",
-        "insured_market_pricing_total",
-        "insured_market_parts_cost",
-        "insured_market_labour_cost",
-        "equipment_number",
-        "insured_quoted_manufacturer"
-    ]
-
-    # Include columns that exist in the DataFrame
-    existing_columns = [
-        col for col in column_order
-        if col in data_df.columns
-    ]
-
-    # Retain any additional dynamically generated columns
-    remaining_columns = [
-        col for col in data_df.columns
-        if col not in existing_columns
-    ]
-
-    data_df = data_df[
-        existing_columns + remaining_columns
-    ]
-
-    # --------------------------------------------------
-    # 4. CONVERT NUMERIC COLUMNS
+    # 6. CONVERT NUMERIC COLUMNS
     # --------------------------------------------------
 
     numeric_columns = [
@@ -146,7 +163,61 @@ def save_excel(results, qa_results):
             )
 
     # --------------------------------------------------
-    # 5. WRITE EXCEL WORKBOOK
+    # 7. ARRANGE EXCEL COLUMNS
+    # --------------------------------------------------
+
+    column_order = [
+        "source_pdf",
+        "pages_processed",
+        "Report_type",
+        "report_date",
+        "date_of_loss",
+        "claim_number",
+        "hvaci_file_number",
+
+        "equipment_reference_number",
+        "manufacturer",
+        "equipment_model",
+        "equipment_year",
+        "equipment_age",
+        "unit_age",
+
+        "equipment_cause_of_loss",
+        "Equipment_Assessment",
+        "replacement_required",
+
+        "insured_stated_cause_of_loss",
+
+        "repair_cost",
+        "Total_repair_cost",
+        "replacement_cost",
+        "Total_replacement_cost",
+
+        "insured_quote_total",
+        "insured_quoted_manufacturer",
+        "insured_market_pricing_total",
+        "insured_market_parts_cost",
+        "insured_market_labour_cost"
+    ]
+
+    # Keep only columns that exist
+    existing_columns = [
+        col for col in column_order
+        if col in data_df.columns
+    ]
+
+    # Retain additional dynamically generated columns
+    remaining_columns = [
+        col for col in data_df.columns
+        if col not in existing_columns
+    ]
+
+    data_df = data_df[
+        existing_columns + remaining_columns
+    ]
+
+    # --------------------------------------------------
+    # 8. WRITE EXCEL WORKBOOK
     # --------------------------------------------------
 
     with pd.ExcelWriter(
@@ -167,17 +238,13 @@ def save_excel(results, qa_results):
         )
 
         # --------------------------------------------------
-        # 6. FORMAT EXCEL SHEETS
+        # 9. FORMAT EXCEL WORKSHEETS
         # --------------------------------------------------
 
         for worksheet in writer.book.worksheets:
 
-            worksheet.freeze_panes = "A2"
-            worksheet.auto_filter.ref = worksheet.dimensions
-
             if worksheet.title == "Extracted_Data":
 
-                # Currency columns
                 currency_columns = [
                     "repair_cost",
                     "replacement_cost",
@@ -189,7 +256,6 @@ def save_excel(results, qa_results):
                     "insured_market_labour_cost"
                 ]
 
-                # Map column names to Excel column numbers
                 headers = {
                     cell.value: cell.column
                     for cell in worksheet[1]
@@ -202,18 +268,18 @@ def save_excel(results, qa_results):
 
                         col_num = headers[col_name]
 
-                        for row in range(
+                        for row_num in range(
                             2,
                             worksheet.max_row + 1
                         ):
 
                             worksheet.cell(
-                                row=row,
+                                row=row_num,
                                 column=col_num
                             ).number_format = '$#,##0.00'
 
             # --------------------------------------------------
-            # 7. ADJUST COLUMN WIDTHS
+            # 10. ADJUST COLUMN WIDTHS
             # --------------------------------------------------
 
             for cells in worksheet.columns:
