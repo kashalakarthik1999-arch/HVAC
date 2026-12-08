@@ -1,19 +1,18 @@
-manufacturer_match = re.search(
-    r'Date\s*Make\s*:\s*of\s*(American\s+Standard|[A-Za-z][A-Za-z0-9& .\'-]*?)\s*Manufacture\s*:',
-    section,
+
+insured_description_match = re.search(
+    r"V?\s*Insured['’]s\s+Quote"
+    r"[\s\S]*?LINE\s+ITEM\s+DESCRIPTION\b"
+    r"[^\n]*\n\s*"
+    r"([A-Za-z][A-Za-z0-9&.,'()/ _-]*?)"
+    r"\s+(?=\$[\d,]+\.\d{2})",
+    insured_text,
     re.IGNORECASE
 )
 
-if manufacturer_match:
-    manufacturer = manufacturer_match.group(1).strip()
+if insured_description_match:
+    description = insured_description_match.group(1).strip()
 
-    if manufacturer.lower() == "american":
-        manufacturer = "American Standard"
+    costs["insured_quoted_manufacturer"] = description
 
-
-
-year_match = re.search(
-    r'Manufacture\s*:\s*(?:Standard\s*)?(\d{4})\b',
-    section,
-    re.IGNORECASE
-)
+else:
+    costs["insured_quoted_manufacturer"] = None
