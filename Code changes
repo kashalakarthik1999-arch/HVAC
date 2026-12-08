@@ -1,129 +1,18 @@
+for equipment in equipment_rows:
 
-import re
+    record = result.copy()
+    record.update(equipment)
 
+    equipment_id = str(
+        record.get("equipment_id")
+        or record.get("system_id")
+        or record.get("equipment_number")
+        or ""
+    ).strip()
 
-def extract_repair_replacement_costs(full_text):
-    """
-    Extract repair_cost and replacement_cost separately
-    from Recommended Cost Breakdown.
+    equipment_costs = cost_results.get(equipment_id, {})
 
-    Extracts only the final System Total W/Tax amount
-    and maps it using the equipment/system ID.
-    """
+    record["repair_cost"] = equipment_costs.get("repair_cost")
+    record["replacement_cost"] = equipment_costs.get("replacement_cost")
 
-    results = {}
-
-    def extract_section(section_text, cost_column):
-
-        equipment_id = None
-
-        for line in section_text.splitlines():
-
-            # 1. Identify equipment/system ID
-            system_match = re.search(
-                r"\bSystem\s*#\s*:?\s*(\d{3})\b",
-                line,
-                re.IGNORECASE
-            )
-
-            if system_match:
-                equipment_id = system_match.group(1)
-
-            # 2. Extract only System Total W/Tax
-            total_match = re.search(
-                r"\bSystem\s+Total\s+W\s*/?\s*Tax\b(.*)",
-                line,
-                re.IGNORECASE
-            )
-
-            if equipment_id and total_match:
-
-                total_text = total_match.group(1)
-
-                amounts = re.findall(
-                    r"\$?\s*([\d,]+\.\d{2})",
-                    total_text
-                )
-
-                if amounts:
-
-                    # Last amount is the final line-item total
-                    amount = amounts[-1].replace(",", "")
-
-                    results.setdefault(equipment_id, {})[
-                        cost_column
-                    ] = float(amount)
-
-        return
-
-    # 3. Locate Recommended Cost Breakdown
-    recommended_match = re.search(
-        r"Recommended\s+Cost\s+Breakdown",
-        full_text,
-        re.IGNORECASE
-    )
-
-    if not recommended_match:
-        return results
-
-    recommended_text = full_text[recommended_match.end():]
-
-    # 4. Locate Repair Costs and Replacement Costs
-    repair_match = re.search(
-        r"\bRepair\s+Costs\b",
-        recommended_text,
-        re.IGNORECASE
-    )
-
-    replacement_match = re.search(
-        r"\bReplacement\s+Costs\b",
-        recommended_text,
-        re.IGNORECASE
-    )
-
-    # 5. Extract Repair Costs section
-    if repair_match:
-
-        if (
-            replacement_match
-            and replacement_match.start() > repair_match.end()
-        ):
-            repair_text = recommended_text[
-                repair_match.end():replacement_match.start()
-            ]
-        else:
-            repair_text = recommended_text[repair_match.end():]
-
-        extract_section(
-            repair_text,
-            "repair_cost"
-        )
-
-    # 6. Extract Replacement Costs section
-    if replacement_match:
-
-        replacement_text = recommended_text[
-            replacement_match.end():
-        ]
-
-        # Stop before the next major section
-        next_section = re.search(
-            r"\n\s*(?:LKQ\s+Replacement\s+Cost\s+Reference|"
-            r"Depreciation\s+Schedule|"
-            r"Insured\s+Quote|"
-            r"iCheck\s+Market\s+Pricing)\b",
-            replacement_text,
-            re.IGNORECASE
-        )
-
-        if next_section:
-            replacement_text = replacement_text[
-                :next_section.start()
-            ]
-
-        extract_section(
-            replacement_text,
-            "replacement_cost"
-        )
-
-    return results
+    final_results.append(record)
