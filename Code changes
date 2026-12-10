@@ -1,18 +1,37 @@
+Hi [Client Name],
 
-insured_description_match = re.search(
-    r"V?\s*Insured['’]s\s+Quote"
-    r"[\s\S]*?LINE\s+ITEM\s+DESCRIPTION\b"
-    r"[^\n]*\n\s*"
-    r"([A-Za-z][A-Za-z0-9&.,'()/ _-]*?)"
-    r"\s+(?=\$[\d,]+\.\d{2})",
-    insured_text,
-    re.IGNORECASE
-)
+I have developed a Python-based solution to extract information from multiple HVACi PDF reports with different formats and consolidate the extracted information into a structured Excel workbook.
 
-if insured_description_match:
-    description = insured_description_match.group(1).strip()
+The PDFs primarily fall into two categories:
 
-    costs["insured_quoted_manufacturer"] = description
+1. Desktop Review Reports: These compare the insured's quote against market pricing.
+2. Onsite Assessment Reports: These provide details of the HVACi system assessment, including whether the equipment needs to be repaired or replaced, along with the associated cost estimates.
 
-else:
-    costs["insured_quoted_manufacturer"] = None
+Please find below an overview of the deliverables and key features of the workbook:
+
+1. Data Extraction
+
+- Successfully processed and extracted data from 2,921 PDF files.
+- Consolidated the extracted information into a structured table in the Extracted_Data tab.
+- For claims containing multiple equipment units or HVAC systems, separate rows have been created for each equipment item, along with their respective details.
+- The "Equipment_Reference_Number" column helps identify and distinguish multiple equipment items associated with the same claim number.
+
+2. Additional Calculations
+
+- Added a "Unit_Age" column, calculated using the year of loss and the equipment's manufacturing year.
+- Included the total repair and replacement costs by aggregating the respective costs across multiple equipment items within the same claim.
+
+3. Data Dictionary
+
+- Added a separate Data Dictionary tab explaining the purpose and description of each column for easy reference.
+
+4. Data Quality Checks
+
+- Performed QC checks to validate the extracted information and ensure extraction accuracy.
+- Blank values in certain columns are primarily due to the corresponding information being unavailable in the source PDFs.
+
+The extracted data has been organized into the respective columns, with appropriate formatting applied for easier review and analysis.
+
+Please review the workbook and let me know if you have any questions, concerns, or would like any additional columns or information to be included.
+
+Thank you.
