@@ -7,3 +7,14 @@ python -c "import HVACiParsing as h, inspect; print(inspect.getsource(h.find_pdf
 python -c "import HVACiParsing as h; print('PDFs found:',len(h.find_pdfs()))"
 
 python -c "import HVACiParsing as h; print('Loaded script:',h.__file__); print('Input folder:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); p=list(h.INPUT_DIR.rglob('*.pdf')); print('Raw matches:',len(p)); print('First 5:',[(str(x),x.is_file(),x.suffix) for x in p[:5]]); print('Function result:',len(h.find_pdfs()))"
+
+print("Total raw matches:", len(pdf_files))
+
+for path in pdf_files[:5]:
+    print(
+        "Path:", path,
+        "| Exists:", path.exists(),
+        "| Is file:", path.is_file(),
+        "| Is directory:", path.is_dir(),
+        "| Suffix:", path.suffix
+    )
