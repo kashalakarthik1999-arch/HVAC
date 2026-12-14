@@ -1,6 +1,18 @@
 print("INPUT DIRECTORY:", INPUT_DIR)
 print("FOLDER EXISTS:", INPUT_DIR.exists())
 print("TOTAL ITEMS IN FOLDER:", len(list(INPUT_DIR.iterdir())))
+print("\n--- ALL ITEMS IN INPUT FOLDER ---")
+
+for item in INPUT_DIR.iterdir():
+    print(
+        "Name:", item.name,
+        "| Is file:", item.is_file(),
+        "| Is directory:", item.is_dir(),
+        "| Extension:", repr(item.suffix)
+    )
+
+print("--- END OF FOLDER CHECK ---\n")
+
 
 def find_pdfs():
 
