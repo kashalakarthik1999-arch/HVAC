@@ -3,3 +3,5 @@ python -c "import HVACiParsing as h; print('Python file:',h.__file__); print('BA
 python -c "import HVACiParsing as h; print('INCLUDE_SUBFOLDERS:',h.INCLUDE_SUBFOLDERS); print('find_pdfs count:',len(h.find_pdfs())); print('Files:',h.find_pdfs())"
 
 python -c "import HVACiParsing as h, inspect; print(inspect.getsource(h.find_pdfs))"
+
+python -c "import HVACiParsing as h; print('PDFs found:',len(h.find_pdfs()))"
