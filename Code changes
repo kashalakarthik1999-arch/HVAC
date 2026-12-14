@@ -1,1 +1,3 @@
 python -c "import HVACiParsing as h; print('Python file:',h.__file__); print('BASE_DIR:',h.BASE_DIR); print('INPUT_DIR:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); print('PDF count:',len(list(h.INPUT_DIR.glob('*.pdf')))); print('Recursive count:',len(list(h.INPUT_DIR.rglob('*.pdf'))))"
+
+python -c "import HVACiParsing as h; print('INCLUDE_SUBFOLDERS:',h.INCLUDE_SUBFOLDERS); print('find_pdfs count:',len(h.find_pdfs())); print('Files:',h.find_pdfs())"
