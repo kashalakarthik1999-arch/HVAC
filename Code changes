@@ -1,42 +1,10 @@
-print("INPUT DIRECTORY:", INPUT_DIR)
-print("FOLDER EXISTS:", INPUT_DIR.exists())
-print("TOTAL ITEMS IN FOLDER:", len(list(INPUT_DIR.iterdir())))
-print("\n--- ALL ITEMS IN INPUT FOLDER ---")
-
 for item in INPUT_DIR.iterdir():
-    print(
-        "Name:", item.name,
-        "| Is file:", item.is_file(),
-        "| Is directory:", item.is_dir(),
-        "| Extension:", repr(item.suffix)
-    )
+    print("\nFile:", item.name)
+    print("Exists:", item.exists())
+    print("Is file:", item.is_file())
+    print("Is directory:", item.is_dir())
 
-print("--- END OF FOLDER CHECK ---\n")
-
-
-def find_pdfs():
-
-    if not INPUT_DIR.exists():
-        raise FileNotFoundError(
-            f"Input folder does not exist: {INPUT_DIR}"
-        )
-
-    # Get all items directly inside inputsa
-    all_files = list(INPUT_DIR.iterdir())
-
-    print("Total items:", len(all_files))
-
-    # Identify PDF files (case-insensitive)
-    pdf_files = [
-        path for path in all_files
-        if path.is_file()
-        and path.suffix.lower() == ".pdf"
-    ]
-
-    print("Total PDFs detected:", len(pdf_files))
-
-    # Debug: Check first 5 PDFs
-    for path in pdf_files[:5]:
-        print("PDF:", path.name, "| Exists:", path.exists())
-
-    return sorted(pdf_files)
+    try:
+        print("Stat:", item.stat())
+    except Exception as e:
+        print("STAT ERROR:", repr(e))
