@@ -18,3 +18,18 @@ for path in pdf_files[:5]:
         "| Is directory:", path.is_dir(),
         "| Suffix:", path.suffix
     )
+
+def find_pdfs():
+    if not INPUT_DIR.exists():
+        raise FileNotFoundError(
+            f"Input folder does not exist: {INPUT_DIR}"
+        )
+
+    pdf_files = [
+        path for path in INPUT_DIR.rglob("*")
+        if path.is_file() and path.suffix.lower() == ".pdf"
+    ]
+
+    print("Total PDFs detected:", len(pdf_files))
+
+    return sorted(pdf_files)
