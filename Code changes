@@ -1,10 +1,20 @@
-for item in INPUT_DIR.iterdir():
-    print("\nFile:", item.name)
-    print("Exists:", item.exists())
-    print("Is file:", item.is_file())
-    print("Is directory:", item.is_dir())
+Hi,
 
-    try:
-        print("Stat:", item.stat())
-    except Exception as e:
-        print("STAT ERROR:", repr(e))
+I have placed the HVACi PDF extraction tool and its documentation in the shared-drive location below:
+
+Location: [Insert shared-drive path]
+
+Due to the access-related issues encountered with the previous location, I have moved the application to this location to ensure smooth execution.
+
+I have also converted the Python code into a standalone Windows executable (.exe), so users can run the extraction process without needing Python installed on their systems.
+
+The application includes a configuration switch that allows users to choose between:
+
+- Process All PDFs: Reprocess all documents available in the input folder.
+- Process Only New PDFs: Process only newly added documents that have not been processed previously.
+
+A detailed user guide explaining the folder structure, configuration settings, and step-by-step execution process is also available at the same location.
+
+Please let me know if you need any assistance or would like me to arrange a quick demo of the application.
+
+Thanks!
