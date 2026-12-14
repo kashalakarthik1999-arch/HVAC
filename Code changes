@@ -1,1 +1,1 @@
-python -c "import sys; from pathlib import Path; b=Path.cwd(); p=b/'inputsa'; print('Current folder:',b); print('Input folder:',p.resolve()); print('PDF count:',len(list(p.glob('*.pdf')))); print('Python:',sys.executable)"
+python -c "import HVACiParsing as h; print('Python file:',h.__file__); print('BASE_DIR:',h.BASE_DIR); print('INPUT_DIR:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); print('PDF count:',len(list(h.INPUT_DIR.glob('*.pdf')))); print('Recursive count:',len(list(h.INPUT_DIR.rglob('*.pdf'))))"
