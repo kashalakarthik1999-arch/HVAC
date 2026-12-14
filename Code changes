@@ -1,35 +1,30 @@
-python -c "import HVACiParsing as h; print('Python file:',h.__file__); print('BASE_DIR:',h.BASE_DIR); print('INPUT_DIR:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); print('PDF count:',len(list(h.INPUT_DIR.glob('*.pdf')))); print('Recursive count:',len(list(h.INPUT_DIR.rglob('*.pdf'))))"
-
-python -c "import HVACiParsing as h; print('INCLUDE_SUBFOLDERS:',h.INCLUDE_SUBFOLDERS); print('find_pdfs count:',len(h.find_pdfs())); print('Files:',h.find_pdfs())"
-
-python -c "import HVACiParsing as h, inspect; print(inspect.getsource(h.find_pdfs))"
-
-python -c "import HVACiParsing as h; print('PDFs found:',len(h.find_pdfs()))"
-
-python -c "import HVACiParsing as h; print('Loaded script:',h.__file__); print('Input folder:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); p=list(h.INPUT_DIR.rglob('*.pdf')); print('Raw matches:',len(p)); print('First 5:',[(str(x),x.is_file(),x.suffix) for x in p[:5]]); print('Function result:',len(h.find_pdfs()))"
-
-print("Total raw matches:", len(pdf_files))
-
-for path in pdf_files[:5]:
-    print(
-        "Path:", path,
-        "| Exists:", path.exists(),
-        "| Is file:", path.is_file(),
-        "| Is directory:", path.is_dir(),
-        "| Suffix:", path.suffix
-    )
+print("INPUT DIRECTORY:", INPUT_DIR)
+print("FOLDER EXISTS:", INPUT_DIR.exists())
+print("TOTAL ITEMS IN FOLDER:", len(list(INPUT_DIR.iterdir())))
 
 def find_pdfs():
+
     if not INPUT_DIR.exists():
         raise FileNotFoundError(
             f"Input folder does not exist: {INPUT_DIR}"
         )
 
+    # Get all items directly inside inputsa
+    all_files = list(INPUT_DIR.iterdir())
+
+    print("Total items:", len(all_files))
+
+    # Identify PDF files (case-insensitive)
     pdf_files = [
-        path for path in INPUT_DIR.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".pdf"
+        path for path in all_files
+        if path.is_file()
+        and path.suffix.lower() == ".pdf"
     ]
 
     print("Total PDFs detected:", len(pdf_files))
+
+    # Debug: Check first 5 PDFs
+    for path in pdf_files[:5]:
+        print("PDF:", path.name, "| Exists:", path.exists())
 
     return sorted(pdf_files)
