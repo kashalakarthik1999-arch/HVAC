@@ -1,1 +1,1 @@
-python -c "import pandas, fitz, openpyxl; print('All packages working')"
+python -c "import sys; from pathlib import Path; b=Path.cwd(); p=b/'inputsa'; print('Current folder:',b); print('Input folder:',p.resolve()); print('PDF count:',len(list(p.glob('*.pdf')))); print('Python:',sys.executable)"
