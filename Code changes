@@ -1,20 +1,20 @@
 Hi,
 
-I have placed the HVACi PDF extraction tool and its documentation in the shared-drive location below:
+The HVACi PDF extraction tool and its supporting documentation are now available at the shared-drive location below.
 
 Location: [Insert shared-drive path]
 
-Due to the access-related issues encountered with the previous location, I have moved the application to this location to ensure smooth execution.
+Due to access-related issues with the previous location, the application has been moved to this new location to ensure smooth execution.
 
-I have also converted the Python code into a standalone Windows executable (.exe), so users can run the extraction process without needing Python installed on their systems.
+The Python application has also been converted into a standalone Windows executable (.exe), allowing users to run the extraction process without requiring Python to be installed on their systems.
 
-The application includes a configuration switch that allows users to choose between:
+The application includes a configuration switch that allows users to select either of the following processing options:
 
 - Process All PDFs: Reprocess all documents available in the input folder.
 - Process Only New PDFs: Process only newly added documents that have not been processed previously.
 
-A detailed user guide explaining the folder structure, configuration settings, and step-by-step execution process is also available at the same location.
+A detailed user guide covering the folder structure, configuration settings, and step-by-step execution instructions is also available at the same location.
 
-Please let me know if you need any assistance or would like me to arrange a quick demo of the application.
+Please let me know if any assistance is required or if a quick walkthrough of the application would be helpful.
 
 Thanks!
