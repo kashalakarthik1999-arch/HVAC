@@ -1,5 +1,1 @@
-(Get-ChildItem ".\inputsa" -File -Recurse | Where-Object {
-    $_.Extension -ieq ".pdf"
-}).Count
-
-Get-ChildItem ".\inputsa" -File -Filter "*.pdf" | Select-Object Name
+python -c "import pandas, fitz, openpyxl; print('All packages working')"
