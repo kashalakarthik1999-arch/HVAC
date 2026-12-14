@@ -5,3 +5,5 @@ python -c "import HVACiParsing as h; print('INCLUDE_SUBFOLDERS:',h.INCLUDE_SUBFO
 python -c "import HVACiParsing as h, inspect; print(inspect.getsource(h.find_pdfs))"
 
 python -c "import HVACiParsing as h; print('PDFs found:',len(h.find_pdfs()))"
+
+python -c "import HVACiParsing as h; print('Loaded script:',h.__file__); print('Input folder:',h.INPUT_DIR); print('Folder exists:',h.INPUT_DIR.exists()); p=list(h.INPUT_DIR.rglob('*.pdf')); print('Raw matches:',len(p)); print('First 5:',[(str(x),x.is_file(),x.suffix) for x in p[:5]]); print('Function result:',len(h.find_pdfs()))"
