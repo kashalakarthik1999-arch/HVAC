@@ -1,0 +1,138 @@
+Loss Settlement Deviation from Cotality – Proposed Approach
+
+1. Problem Statement
+
+ERIE uses the Cotality platform to generate estimated settlement amounts for property claims. However, the final settlement amount may sometimes differ from the original Cotality estimate.
+
+The objective of this project is to develop an AI-powered solution that can analyze claim-related documents, including emails, PDFs, images, estimates and inspection reports, to:
+
+- Predict whether the final ERIE settlement amount is likely to match the Cotality estimate.
+- Identify the events and factors that could contribute to a difference in the settlement amount.
+- Provide a clear explanation for the prediction, supported by relevant information from the claim documents.
+
+The focus is not on predicting the settlement price, but on determining whether the amounts will match and understanding the reasons behind any deviation.
+
+2. Proposed Approach
+
+The solution will be developed in the following stages:
+
+Step 1 – Document Collection and Processing
+
+Collect claim-related documents from the available repository. Documents may include MSG emails, PDFs, images, estimates and other supporting files.
+
+Extract relevant information such as claim numbers, dates, estimated amounts, contractor details, inspection findings and email conversations.
+
+Step 2 – Information Extraction and Event Identification
+
+Use document processing techniques and an LLM to identify important information and events from the extracted content.
+
+Examples include:
+
+- Initial Cotality estimate generation.
+- Contractor estimate submissions.
+- Additional damage identification.
+- Scope changes and supplementary requests.
+- Adjuster discussions and approvals.
+- Final settlement-related communications.
+
+Step 3 – Claim Timeline Reconstruction
+
+Combine the extracted information from different documents and arrange the events chronologically.
+
+This will help understand how the claim progressed and identify the events that may have influenced the settlement amount.
+
+Step 4 – Historical Data Preparation and Model Training
+
+Use previously completed claims for which both Cotality estimates and final ERIE settlement amounts are available.
+
+Create a structured dataset using relevant claim information and assign a target label:
+
+- Match – Cotality amount equals the final ERIE settlement.
+- No Match – Cotality amount differs from the final ERIE settlement.
+
+Use this historical data to train and evaluate a classification model.
+
+Step 5 – Prediction and Explanation
+
+When a new claim is received, process its available documents using the same extraction and event identification pipeline.
+
+Pass the extracted information to the trained model to predict whether the settlement is likely to match the Cotality estimate.
+
+An LLM will then use the relevant document evidence to generate an explanation of the prediction and highlight the events that may contribute to a deviation.
+
+3. Proposed Solution Architecture
+
+The overall workflow will look like this:
+
+Document Repository (PDF, MSG, Images, Excel)
+↓
+Document Processing and Text Extraction
+↓
+Information and Event Extraction using LLM
+↓
+Claim-wise Event Timeline Reconstruction
+↓
+Feature Engineering and Structured Data Preparation
+↓
+Classification Model (Match / No Match)
+↓
+AI-based Explanation using Relevant Document Evidence
+↓
+Final Prediction and Investigation Report
+
+4. Historical Training and Future Prediction Workflow
+
+Historical Claims – Model Training
+
+Completed Claims
+↓
+Process Historical Claim Documents
+↓
+Extract Important Information and Events
+↓
+Compare Cotality Amount with Final ERIE Settlement
+↓
+Generate Match / No Match Labels
+↓
+Prepare Training Dataset
+↓
+Train and Evaluate Classification Model
+
+New Claims – Model Prediction
+
+New Claim Documents
+↓
+Document Processing and Information Extraction
+↓
+Identify Relevant Events and Factors
+↓
+Generate Structured Features
+↓
+Apply Trained Classification Model
+↓
+Predict Match / No Match
+↓
+Generate Explanation with Supporting Evidence
+
+5. Expected Output
+
+For each claim, the solution is expected to provide:
+
+- Claim identification details.
+- Predicted outcome (Match / No Match).
+- Prediction confidence or probability, subject to model validation.
+- Important factors influencing the prediction.
+- Chronological summary of relevant claim events.
+- Explanation supported by references to the original emails and documents.
+
+The final output can be presented in a structured Excel report or through a simple user interface.
+
+6. Initial Implementation Plan
+
+As an initial step, the available sample claims (approximately 15 claims) will be reviewed to understand the document formats, information availability and claim workflow.
+
+A prototype will then be developed to process a few sample claims, extract relevant information, reconstruct the event timeline and generate an initial explanation.
+
+Once sufficient historical claims with known settlement outcomes are available, the classification model can be trained and validated. The solution can then be extended to process new claims.
+
+Note: The initial phase will focus on understanding the documents and validating the extraction and event identification process before moving towards predictive model development.
