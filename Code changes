@@ -1,20 +1,13 @@
-Hi,
+Minutes of the Meeting
 
-The HVACi PDF extraction tool and its supporting documentation are now available at the shared-drive location below.
+Key Updates and Discussions
 
-Location: [Insert shared-drive path]
+1. The team completed the initial analysis of the claim files and shared key insights and observations.
+2. The location of the claim notes for the Home Protection policy type has been identified.
+3. Dan will provide the final Erie estimate and Cotality estimate values required for creating the target variable.
 
-Due to access-related issues with the previous location, the application has been moved to this new location to ensure smooth execution.
+Next Steps
 
-The Python application has also been converted into a standalone Windows executable (.exe), allowing users to run the extraction process without requiring Python to be installed on their systems.
-
-The application includes a configuration switch that allows users to select either of the following processing options:
-
-- Process All PDFs: Reprocess all documents available in the input folder.
-- Process Only New PDFs: Process only newly added documents that have not been processed previously.
-
-A detailed user guide covering the folder structure, configuration settings, and step-by-step execution instructions is also available at the same location.
-
-Please let me know if any assistance is required or if a quick walkthrough of the application would be helpful.
-
-Thanks!
+1. The EXL team will process the claim notes and transform them into usable features for model development.
+2. The team will raise a request with the IT team to resolve the ClaimCenter access issues.
+3. Continue the analysis and feature preparation based on the available claim documents and notes.
