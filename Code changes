@@ -1,13 +1,956 @@
-Minutes of the Meeting
 
-Key Updates and Discussions
+# ============================================================
+# CLAIM NOTES - EDA AND NLP FEATURE ENGINEERING
+# Objective:
+# Create structured claim-level features from multiple notes
+# without using an LLM.
+#
+# Output:
+# 1. claim_level_features.csv
+# 2. claim_level_features.xlsx
+# ============================================================
 
-1. The team completed the initial analysis of the claim files and shared key insights and observations.
-2. The location of the claim notes for the Home Protection policy type has been identified.
-3. Dan will provide the final Erie estimate and Cotality estimate values required for creating the target variable.
 
-Next Steps
+# ============================================================
+# 1. IMPORT LIBRARIES
+# ============================================================
 
-1. The EXL team will process the claim notes and transform them into usable features for model development.
-2. The team will raise a request with the IT team to resolve the ClaimCenter access issues.
-3. Continue the analysis and feature preparation based on the available claim documents and notes.
+import pandas as pd
+import numpy as np
+import re
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from collections import Counter
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD
+
+import warnings
+warnings.filterwarnings("ignore")
+
+
+# ============================================================
+# 2. CONFIGURATION
+# ============================================================
+
+FILE_PATH = r"C:\Users\YourName\Documents\claim_notes.xlsx"
+
+CLAIM_COL = "CLAIM_NUMBER"
+NOTE_COL = "NOTE_DESC"
+NOTE_DATE_COL = "NOTE_DATE"
+LOSS_DATE_COL = "DATE_OF_LOSS"
+REPORT_DATE_COL = "REPORT_DATE"
+ADJUSTER_COL = "ADJUSTER_NAME"
+TOPIC_COL = "TOPIC_TYPE"
+
+OUTPUT_CSV = "claim_level_features.csv"
+OUTPUT_EXCEL = "claim_level_features.xlsx"
+
+
+# ============================================================
+# 3. LOAD DATA
+# ============================================================
+
+if FILE_PATH.lower().endswith(".csv"):
+    df = pd.read_csv(FILE_PATH)
+
+elif FILE_PATH.lower().endswith((".xlsx", ".xls")):
+    df = pd.read_excel(FILE_PATH)
+
+elif FILE_PATH.lower().endswith(".parquet"):
+    df = pd.read_parquet(FILE_PATH)
+
+else:
+    raise ValueError("Unsupported file format")
+
+print("Dataset loaded successfully")
+print("Shape:", df.shape)
+
+display(df.head())
+
+
+# ============================================================
+# 4. VALIDATE REQUIRED COLUMNS
+# ============================================================
+
+required_columns = [CLAIM_COL, NOTE_COL]
+
+missing_columns = [
+    col for col in required_columns
+    if col not in df.columns
+]
+
+if missing_columns:
+    raise ValueError(
+        f"Missing required columns: {missing_columns}"
+    )
+
+optional_columns = [
+    NOTE_DATE_COL,
+    LOSS_DATE_COL,
+    REPORT_DATE_COL,
+    ADJUSTER_COL,
+    TOPIC_COL
+]
+
+for col in optional_columns:
+    if col not in df.columns:
+        print(f"Optional column not found: {col}")
+
+
+# ============================================================
+# 5. BASIC DATA UNDERSTANDING
+# ============================================================
+
+print("\nDataset Information")
+print("-" * 50)
+
+print(df.info())
+
+print("\nColumn names:")
+print(df.columns.tolist())
+
+print("\nStatistical summary:")
+display(df.describe(include="all").T)
+
+print("\nMissing values:")
+missing_summary = pd.DataFrame({
+    "Missing_Count": df.isnull().sum(),
+    "Missing_Percentage": (
+        df.isnull().mean() * 100
+    ).round(2)
+})
+
+display(
+    missing_summary.sort_values(
+        "Missing_Percentage",
+        ascending=False
+    )
+)
+
+
+# ============================================================
+# 6. DUPLICATE ANALYSIS
+# ============================================================
+
+print("\nTotal duplicate rows:", df.duplicated().sum())
+
+if all(
+    col in df.columns
+    for col in [CLAIM_COL, NOTE_DATE_COL, NOTE_COL]
+):
+    print(
+        "Duplicate claim/date/note combinations:",
+        df.duplicated(
+            subset=[CLAIM_COL, NOTE_DATE_COL, NOTE_COL]
+        ).sum()
+    )
+
+# Do not automatically remove duplicates.
+# First validate whether repeated notes are genuine records.
+
+
+# ============================================================
+# 7. CLAIM-LEVEL NOTE COUNT
+# ============================================================
+
+notes_per_claim = (
+    df.groupby(CLAIM_COL)
+    .size()
+    .reset_index(name="NOTE_COUNT")
+)
+
+print("\nNotes per claim:")
+display(notes_per_claim.head())
+
+print("\nNote count statistics:")
+display(notes_per_claim["NOTE_COUNT"].describe())
+
+plt.figure(figsize=(10, 5))
+sns.histplot(
+    notes_per_claim["NOTE_COUNT"],
+    bins=30,
+    kde=True
+)
+plt.title("Distribution of Notes per Claim")
+plt.xlabel("Number of Notes")
+plt.ylabel("Number of Claims")
+plt.show()
+
+
+# ============================================================
+# 8. TEXT CLEANING
+# ============================================================
+
+df[NOTE_COL] = df[NOTE_COL].fillna("").astype(str)
+
+
+def clean_text(text):
+
+    text = text.lower()
+
+    # Remove HTML tags
+    text = re.sub(r"<.*?>", " ", text)
+
+    # Remove URLs
+    text = re.sub(
+        r"http\S+|www\S+",
+        " ",
+        text
+    )
+
+    # Remove extra spaces and new lines
+    text = re.sub(r"\s+", " ", text)
+
+    return text.strip()
+
+
+df["CLEAN_NOTE"] = df[NOTE_COL].apply(clean_text)
+
+
+# ============================================================
+# 9. NOTE LENGTH FEATURES
+# ============================================================
+
+df["NOTE_CHAR_COUNT"] = (
+    df["CLEAN_NOTE"].str.len()
+)
+
+df["NOTE_WORD_COUNT"] = (
+    df["CLEAN_NOTE"].str.split().str.len()
+)
+
+print("\nNote length summary:")
+display(
+    df[
+        ["NOTE_CHAR_COUNT", "NOTE_WORD_COUNT"]
+    ].describe()
+)
+
+plt.figure(figsize=(10, 5))
+sns.histplot(
+    df["NOTE_WORD_COUNT"],
+    bins=40,
+    kde=True
+)
+plt.title("Distribution of Note Word Count")
+plt.xlabel("Word Count")
+plt.show()
+
+
+# ============================================================
+# 10. KEYWORD DICTIONARY
+# ============================================================
+
+keyword_patterns = {
+
+    "INSPECTION": [
+        r"\binspection\b",
+        r"\binspected\b",
+        r"\bsite visit\b",
+        r"\bonsite visit\b",
+        r"\bfield inspection\b"
+    ],
+
+    "SUPPLEMENT": [
+        r"\bsupplement\b",
+        r"\bsupplemental\b",
+        r"\badditional estimate\b",
+        r"\brevised estimate\b"
+    ],
+
+    "REPAIR": [
+        r"\brepair\b",
+        r"\brepairs\b",
+        r"\breplacement\b",
+        r"\brestoration\b"
+    ],
+
+    "DWELLING": [
+        r"\bdwelling\b",
+        r"\bresidence\b",
+        r"\bstructure\b",
+        r"\bhome\b"
+    ],
+
+    "PERSONAL_PROPERTY": [
+        r"\bpersonal property\b",
+        r"\bcontents\b",
+        r"\bbelongings\b"
+    ],
+
+    "LOSS_OF_USE": [
+        r"\bloss of use\b",
+        r"\badditional living expense\b",
+        r"\bale\b",
+        r"\bhotel\b",
+        r"\btemporary housing\b"
+    ],
+
+    "PAYMENT": [
+        r"\bpayment\b",
+        r"\bpaid\b",
+        r"\bsettlement\b",
+        r"\bissued payment\b"
+    ],
+
+    "DEPRECIATION": [
+        r"\bdepreciation\b",
+        r"\brecoverable depreciation\b",
+        r"\bholdback\b"
+    ],
+
+    "DEDUCTIBLE": [
+        r"\bdeductible\b"
+    ],
+
+    "CONTRACTOR": [
+        r"\bcontractor\b",
+        r"\broofer\b",
+        r"\belectrician\b",
+        r"\bvendor\b"
+    ],
+
+    "APPROVAL": [
+        r"\bapproved\b",
+        r"\bapproval\b",
+        r"\bauthorized\b"
+    ],
+
+    "REJECTION": [
+        r"\brejected\b",
+        r"\bdenied\b",
+        r"\bnot approved\b"
+    ],
+
+    "REOPENED": [
+        r"\breopened\b",
+        r"\bre-opened\b"
+    ]
+}
+
+
+# ============================================================
+# 11. KEYWORD FEATURE EXTRACTION
+# ============================================================
+
+def extract_keyword_features(text):
+
+    features = {}
+
+    for category, patterns in keyword_patterns.items():
+
+        match_count = 0
+
+        for pattern in patterns:
+
+            matches = re.findall(
+                pattern,
+                text,
+                flags=re.IGNORECASE
+            )
+
+            match_count += len(matches)
+
+        features[category + "_COUNT"] = match_count
+
+        features[category + "_FLAG"] = (
+            1 if match_count > 0 else 0
+        )
+
+    return pd.Series(features)
+
+
+keyword_features = df["CLEAN_NOTE"].apply(
+    extract_keyword_features
+)
+
+df = pd.concat(
+    [df, keyword_features],
+    axis=1
+)
+
+print("\nKeyword features:")
+display(
+    df[
+        [
+            CLAIM_COL,
+            "INSPECTION_COUNT",
+            "SUPPLEMENT_COUNT",
+            "REPAIR_COUNT",
+            "PAYMENT_COUNT",
+            "LOSS_OF_USE_COUNT"
+        ]
+    ].head()
+)
+
+
+# ============================================================
+# 12. COMMON WORDS AND BIGRAM ANALYSIS
+# ============================================================
+
+all_notes = " ".join(
+    df["CLEAN_NOTE"].tolist()
+)
+
+vectorizer = CountVectorizer(
+    stop_words="english",
+    max_features=100,
+    ngram_range=(1, 2)
+)
+
+word_matrix = vectorizer.fit_transform(
+    df["CLEAN_NOTE"]
+)
+
+word_counts = np.asarray(
+    word_matrix.sum(axis=0)
+).flatten()
+
+word_frequency = pd.DataFrame({
+    "WORD": vectorizer.get_feature_names_out(),
+    "COUNT": word_counts
+}).sort_values(
+    "COUNT",
+    ascending=False
+)
+
+print("\nMost common words and phrases:")
+display(word_frequency.head(30))
+
+plt.figure(figsize=(12, 6))
+
+top_words = word_frequency.head(20)
+
+sns.barplot(
+    data=top_words,
+    x="COUNT",
+    y="WORD"
+)
+
+plt.title("Top 20 Common Words and Phrases")
+plt.show()
+
+
+# ============================================================
+# 13. EXTRACT FINANCIAL AMOUNTS USING REGEX
+# ============================================================
+
+# Extract amounts such as:
+# $1,500
+# $12,500.50
+# 1500.00
+
+amount_pattern = re.compile(
+    r"\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?"
+    r"|\b\d+(?:\.\d{2})\b"
+)
+
+
+def extract_amounts(text):
+
+    matches = amount_pattern.findall(text)
+
+    amounts = []
+
+    for value in matches:
+
+        value = value.replace("$", "")
+        value = value.replace(",", "")
+        value = value.strip()
+
+        try:
+            amounts.append(float(value))
+        except ValueError:
+            pass
+
+    return amounts
+
+
+df["EXTRACTED_AMOUNTS"] = (
+    df["CLEAN_NOTE"].apply(extract_amounts)
+)
+
+df["AMOUNT_COUNT"] = (
+    df["EXTRACTED_AMOUNTS"].apply(len)
+)
+
+df["MAX_AMOUNT"] = (
+    df["EXTRACTED_AMOUNTS"].apply(
+        lambda x: max(x) if len(x) > 0 else np.nan
+    )
+)
+
+print("\nFinancial extraction:")
+display(
+    df[
+        [
+            CLAIM_COL,
+            "AMOUNT_COUNT",
+            "MAX_AMOUNT",
+            "EXTRACTED_AMOUNTS"
+        ]
+    ].head()
+)
+
+
+# ============================================================
+# 14. DATE CONVERSION
+# ============================================================
+
+date_columns = [
+    NOTE_DATE_COL,
+    LOSS_DATE_COL,
+    REPORT_DATE_COL
+]
+
+for col in date_columns:
+
+    if col in df.columns:
+
+        df[col] = pd.to_datetime(
+            df[col],
+            errors="coerce"
+        )
+
+
+if NOTE_DATE_COL in df.columns:
+
+    df["NOTE_YEAR"] = (
+        df[NOTE_DATE_COL].dt.year
+    )
+
+    df["NOTE_MONTH"] = (
+        df[NOTE_DATE_COL].dt.month
+    )
+
+    df["NOTE_DAY"] = (
+        df[NOTE_DATE_COL].dt.day
+    )
+
+    df["NOTE_DAY_OF_WEEK"] = (
+        df[NOTE_DATE_COL].dt.dayofweek
+    )
+
+
+if LOSS_DATE_COL in df.columns:
+
+    df["LOSS_YEAR"] = (
+        df[LOSS_DATE_COL].dt.year
+    )
+
+    df["LOSS_MONTH"] = (
+        df[LOSS_DATE_COL].dt.month
+    )
+
+
+if REPORT_DATE_COL in df.columns:
+
+    df["REPORT_YEAR"] = (
+        df[REPORT_DATE_COL].dt.year
+    )
+
+    df["REPORT_MONTH"] = (
+        df[REPORT_DATE_COL].dt.month
+    )
+
+
+# ============================================================
+# 15. TOPIC TYPE ANALYSIS
+# ============================================================
+
+if TOPIC_COL in df.columns:
+
+    print("\nTopic type distribution:")
+
+    display(
+        df[TOPIC_COL]
+        .value_counts(dropna=False)
+        .reset_index()
+    )
+
+
+# ============================================================
+# 16. NOTE-LEVEL FEATURE SUMMARY
+# ============================================================
+
+note_feature_columns = [
+    "NOTE_CHAR_COUNT",
+    "NOTE_WORD_COUNT",
+    "AMOUNT_COUNT",
+    "MAX_AMOUNT"
+]
+
+for category in keyword_patterns.keys():
+
+    note_feature_columns.append(
+        category + "_COUNT"
+    )
+
+    note_feature_columns.append(
+        category + "_FLAG"
+    )
+
+print("\nNote-level feature summary:")
+
+display(
+    df[note_feature_columns].describe().T
+)
+
+
+# ============================================================
+# 17. CLAIM-LEVEL AGGREGATION
+# ============================================================
+
+# Multiple notes belong to one claim.
+# We aggregate note-level features to one row per claim.
+
+aggregation_rules = {
+
+    "CLEAN_NOTE": ["count"],
+
+    "NOTE_CHAR_COUNT": ["mean", "max", "sum"],
+
+    "NOTE_WORD_COUNT": ["mean", "max", "sum"],
+
+    "AMOUNT_COUNT": ["sum"],
+
+    "MAX_AMOUNT": ["max", "mean"]
+}
+
+
+for category in keyword_patterns.keys():
+
+    aggregation_rules[
+        category + "_COUNT"
+    ] = ["sum"]
+
+    aggregation_rules[
+        category + "_FLAG"
+    ] = ["max"]
+
+
+claim_features = (
+    df.groupby(CLAIM_COL)
+    .agg(aggregation_rules)
+)
+
+
+# Flatten multi-level column names
+
+claim_features.columns = [
+    "_".join(
+        [str(x) for x in col if x]
+    )
+    for col in claim_features.columns
+]
+
+claim_features = claim_features.reset_index()
+
+claim_features = claim_features.rename(
+    columns={
+        "CLEAN_NOTE_count": "TOTAL_NOTES",
+        "NOTE_CHAR_COUNT_mean": "AVG_NOTE_CHAR_COUNT",
+        "NOTE_CHAR_COUNT_max": "MAX_NOTE_CHAR_COUNT",
+        "NOTE_CHAR_COUNT_sum": "TOTAL_NOTE_CHAR_COUNT",
+        "NOTE_WORD_COUNT_mean": "AVG_NOTE_WORD_COUNT",
+        "NOTE_WORD_COUNT_max": "MAX_NOTE_WORD_COUNT",
+        "NOTE_WORD_COUNT_sum": "TOTAL_NOTE_WORD_COUNT",
+        "AMOUNT_COUNT_sum": "TOTAL_AMOUNT_MENTIONS",
+        "MAX_AMOUNT_max": "HIGHEST_NOTE_AMOUNT",
+        "MAX_AMOUNT_mean": "AVG_NOTE_MAX_AMOUNT"
+    }
+)
+
+print("\nClaim-level features:")
+display(claim_features.head())
+
+
+# ============================================================
+# 18. CLAIM-LEVEL DATE FEATURES
+# ============================================================
+
+date_features = pd.DataFrame({
+    CLAIM_COL: df[CLAIM_COL].drop_duplicates()
+})
+
+if NOTE_DATE_COL in df.columns:
+
+    note_date_summary = (
+        df.groupby(CLAIM_COL)[NOTE_DATE_COL]
+        .agg(
+            FIRST_NOTE_DATE="min",
+            LAST_NOTE_DATE="max"
+        )
+        .reset_index()
+    )
+
+    note_date_summary["NOTE_DURATION_DAYS"] = (
+        note_date_summary["LAST_NOTE_DATE"]
+        - note_date_summary["FIRST_NOTE_DATE"]
+    ).dt.days
+
+    date_features = note_date_summary
+
+
+if ADJUSTER_COL in df.columns:
+
+    adjuster_features = (
+        df.groupby(CLAIM_COL)[ADJUSTER_COL]
+        .nunique()
+        .reset_index(name="UNIQUE_ADJUSTERS")
+    )
+
+    date_features = date_features.merge(
+        adjuster_features,
+        on=CLAIM_COL,
+        how="left"
+    )
+
+
+if TOPIC_COL in df.columns:
+
+    topic_summary = (
+        df.groupby(CLAIM_COL)[TOPIC_COL]
+        .nunique()
+        .reset_index(name="UNIQUE_TOPICS")
+    )
+
+    date_features = date_features.merge(
+        topic_summary,
+        on=CLAIM_COL,
+        how="left"
+    )
+
+
+# ============================================================
+# 19. TOPIC-LEVEL CLAIM FEATURES
+# ============================================================
+
+if TOPIC_COL in df.columns:
+
+    topic_features = pd.crosstab(
+        df[CLAIM_COL],
+        df[TOPIC_COL]
+    )
+
+    topic_features.columns = [
+        "TOPIC_" + str(col).upper().replace(" ", "_")
+        for col in topic_features.columns
+    ]
+
+    topic_features = topic_features.reset_index()
+
+else:
+
+    topic_features = pd.DataFrame({
+        CLAIM_COL: df[CLAIM_COL].drop_duplicates()
+    })
+
+
+# ============================================================
+# 20. FINANCIAL CLAIM-LEVEL FEATURES
+# ============================================================
+
+financial_features = (
+    df.groupby(CLAIM_COL)
+    .agg(
+        TOTAL_AMOUNT_MENTIONS=("AMOUNT_COUNT", "sum"),
+        HIGHEST_NOTE_AMOUNT=("MAX_AMOUNT", "max"),
+        AVERAGE_NOTE_MAX_AMOUNT=("MAX_AMOUNT", "mean")
+    )
+    .reset_index()
+)
+
+
+# ============================================================
+# 21. COMBINE CLAIM-LEVEL FEATURES
+# ============================================================
+
+final_features = claim_features.merge(
+    date_features,
+    on=CLAIM_COL,
+    how="left"
+)
+
+final_features = final_features.merge(
+    topic_features,
+    on=CLAIM_COL,
+    how="left"
+)
+
+# Avoid duplicate financial columns from the earlier
+# aggregation when merging the dedicated financial table.
+
+duplicate_financial_columns = [
+    col for col in [
+        "TOTAL_AMOUNT_MENTIONS",
+        "HIGHEST_NOTE_AMOUNT"
+    ]
+    if col in final_features.columns
+]
+
+if duplicate_financial_columns:
+
+    final_features = final_features.drop(
+        columns=duplicate_financial_columns
+    )
+
+final_features = final_features.merge(
+    financial_features,
+    on=CLAIM_COL,
+    how="left"
+)
+
+
+# ============================================================
+# 22. COMBINE ALL NOTES AT CLAIM LEVEL FOR TF-IDF
+# ============================================================
+
+claim_text = (
+    df.groupby(CLAIM_COL)["CLEAN_NOTE"]
+    .apply(lambda x: " ".join(x))
+    .reset_index(name="ALL_CLAIM_NOTES")
+)
+
+# Keep the original claim-level note text separately
+# for review and traceability.
+
+final_features = final_features.merge(
+    claim_text,
+    on=CLAIM_COL,
+    how="left"
+)
+
+
+# ============================================================
+# 23. TF-IDF FEATURES
+# ============================================================
+
+# TF-IDF is used to convert text into numerical features.
+# For model development, fit this only on training claims
+# inside a train/test pipeline to prevent data leakage.
+
+tfidf_vectorizer = TfidfVectorizer(
+    max_features=100,
+    ngram_range=(1, 2),
+    min_df=2,
+    max_df=0.95,
+    stop_words="english"
+)
+
+try:
+
+    tfidf_matrix = tfidf_vectorizer.fit_transform(
+        final_features["ALL_CLAIM_NOTES"].fillna("")
+    )
+
+    if (
+        tfidf_matrix.shape[0] >= 2
+        and tfidf_matrix.shape[1] >= 2
+    ):
+
+        n_components = min(
+            20,
+            tfidf_matrix.shape[0] - 1,
+            tfidf_matrix.shape[1] - 1
+        )
+
+        svd = TruncatedSVD(
+            n_components=n_components,
+            random_state=42
+        )
+
+        reduced_features = svd.fit_transform(
+            tfidf_matrix
+        )
+
+        tfidf_df = pd.DataFrame(
+            reduced_features,
+            columns=[
+                f"TEXT_COMPONENT_{i+1}"
+                for i in range(n_components)
+            ]
+        )
+
+        final_features = pd.concat(
+            [
+                final_features.reset_index(drop=True),
+                tfidf_df.reset_index(drop=True)
+            ],
+            axis=1
+        )
+
+        print(
+            "\nTF-IDF/SVD components created:",
+            n_components
+        )
+
+    else:
+
+        print(
+            "Not enough claims or terms for SVD. "
+            "Skipping dimensionality reduction."
+        )
+
+except ValueError as error:
+
+    print(
+        "TF-IDF could not be generated:",
+        error
+    )
+
+
+# ============================================================
+# 24. FINAL DATA QUALITY CHECKS
+# ============================================================
+
+print("\nFinal claim-level dataset")
+print("-" * 50)
+
+print("Shape:", final_features.shape)
+
+print(
+    "Unique claims:",
+    final_features[CLAIM_COL].nunique()
+)
+
+print(
+    "Duplicate claim rows:",
+    final_features[CLAIM_COL].duplicated().sum()
+)
+
+print("\nMissing values:")
+
+display(
+    final_features.isnull()
+    .sum()
+    .sort_values(ascending=False)
+    .head(30)
+)
+
+print("\nFinal dataset preview:")
+
+display(final_features.head())
+
+
+# ============================================================
+# 25. EXPORT FINAL DATASET
+# ============================================================
+
+final_features.to_csv(
+    OUTPUT_CSV,
+    index=False
+)
+
+final_features.to_excel(
+    OUTPUT_EXCEL,
+    index=False
+)
+
+print("\nFiles exported successfully:")
+print(OUTPUT_CSV)
+print(OUTPUT_EXCEL)
+
+
+# =======================================================
